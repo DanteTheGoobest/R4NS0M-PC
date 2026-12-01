@@ -21,20 +21,45 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      # If the project was uploaded as a .zip, unzip it here first.
+      - name: Unzip uploaded zip files
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse -Filter *.zip | Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } | ForEach-Object {
+            $dest = Join-Path $env:GITHUB_WORKSPACE ("_unzipped/" + $_.BaseName)
+            Write-Host "Unzipping $($_.FullName) to $dest"
+            Expand-Archive -Path $_.FullName -DestinationPath $dest -Force
+          }
+
+      # Finds the project even if the files were uploaded inside a folder.
+      - name: Find the project
+        shell: pwsh
+        run: |
+          $p = Get-ChildItem -Recurse -Filter R4NS0M.csproj | Select-Object -First 1
+          if ($null -eq $p) {
+            Write-Host "R4NS0M.csproj was not found. Files in the repo:"
+            Get-ChildItem -Recurse -Name | Select-Object -First 80
+            exit 1
+          }
+          Write-Host "Project: $($p.FullName)"
+          "PROJ=$($p.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # One file, nothing to install. Bigger download.
       - name: Publish (self-contained, single file)
+        shell: pwsh
         run: >
-          dotnet publish R4NS0M.csproj -c Release -r win-x64 --self-contained true
+          dotnet publish "$env:PROJ" -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
           -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
-          -o out/standalone
+          -o "$env:GITHUB_WORKSPACE/out/standalone"
 
       # Tiny, but the PC needs the free .NET 8 Desktop Runtime installed.
       - name: Publish (small, needs .NET 8 Desktop Runtime)
+        shell: pwsh
         run: >
-          dotnet publish R4NS0M.csproj -c Release -r win-x64 --self-contained false
+          dotnet publish "$env:PROJ" -c Release -r win-x64 --self-contained false
           -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
-          -o out/small
+          -o "$env:GITHUB_WORKSPACE/out/small"
 
       - name: Upload standalone exe
         uses: actions/upload-artifact@v4
