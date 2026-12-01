@@ -1,0 +1,49 @@
+name: R4NS0M for Windows
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build R4NS0M.exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # One file, nothing to install. Bigger download.
+      - name: Publish (self-contained, single file)
+        run: >
+          dotnet publish R4NS0M.csproj -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false
+          -o out/standalone
+
+      # Tiny, but the PC needs the free .NET 8 Desktop Runtime installed.
+      - name: Publish (small, needs .NET 8 Desktop Runtime)
+        run: >
+          dotnet publish R4NS0M.csproj -c Release -r win-x64 --self-contained false
+          -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false
+          -o out/small
+
+      - name: Upload standalone exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: R4NS0M-windows-standalone
+          path: out/standalone/R4NS0M.exe
+
+      - name: Upload small exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: R4NS0M-windows-small-needs-dotnet8
+          path: out/small/R4NS0M.exe
